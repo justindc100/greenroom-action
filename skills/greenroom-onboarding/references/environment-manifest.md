@@ -24,20 +24,20 @@ The owner's attestation of what environment the virtual user may touch. Validate
 | `schemaVersion` | `"1.0"` | yes | The literal `"1.0"`. |
 | `classification` | `"preview" \| "staging" \| "test"` | yes | What kind of environment this is. |
 | `isolated` | `true` | yes | The literal `true`: the environment holds no production data. There is no way to run against a non-isolated environment. |
-| `resetStrategy` | `"fresh_install" \| "test_hook" \| "ephemeral_deployment"` | yes | How the app returns to a known state between walks. iOS requires `fresh_install`; web drafts use `ephemeral_deployment` (the preview is built inside the job). |
+| `resetStrategy` | `"fresh_install" \| "test_hook" \| "ephemeral_deployment"` | yes | How the app returns to a known state between walks. iOS requires `fresh_install`; web drafts use `ephemeral_deployment` (confirm the preview resets for each pass when using an external deployment). |
 | `networkControl` | `"playwright" \| "external_proxy" \| "sandboxed_backend"` | yes | Web must declare `playwright` (the browser enforces the allowlist in-line). iOS accepts `sandboxed_backend` (recommended: the build is compiled against a test backend, so it cannot reach production by construction; Greenroom records but does not block simulator egress) or `external_proxy` (an egress proxy on the CI host denies everything else; strictest). |
 | `allowedHosts` | `string[]`, 1 to 50 | yes | Every host the app may reach during a walk, including font CDNs, analytics and crash reporters. Host names only, no scheme or port. |
 | `productionHosts` | `string[]`, up to 50 | no (default `[]`) | Production hosts, so a walk can prove it never touched one. |
 | `sandboxPurchases` | boolean | no (default `false`) | Whether purchase flows run against a sandbox (StoreKit test configuration, Stripe test mode). Purchases also need a separate runner permission that is off by default. |
 | `notes` | string, up to 1000 chars | no | Context for reviewers of the manifest. For a `session_import` manifest the draft records the **account precondition** here ("Account precondition for entryState /(tabs)/today: completed onboarding, free tier"): the server-side state the disposable account must have for a fresh launch to land on the entry state rather than onboarding or a paywall. `--account-state` fills it; until then the draft leaves `REPLACE_WITH_ACCOUNT_STATE` and the check names it. |
-| `auth` | object | no (default `{ "mechanism": "signed_out" }`) | How a walk that starts behind a sign-in wall gets its session; see `authenticated-apps.md`. iOS only. |
+| `auth` | object | no (default `{ "mechanism": "signed_out" }`) | How a walk that starts behind a sign-in wall gets its session; see `authenticated-apps.md` for web and iOS. |
 
 ## Rules that reject a manifest
 
 - A host may not appear in both `allowedHosts` and `productionHosts` (case-insensitive). Rejected outright.
 - Web runs must declare `playwright`; iOS runs must declare `sandboxed_backend` or `external_proxy`.
 - iOS requires `resetStrategy: "fresh_install"`.
-- `auth.mechanism: "session_import"` requires `resetStrategy: "fresh_install"` and `auth.reset: "fresh_install"`, and is refused for `platform: web`.
+- `session_import` requires `fresh_install` for both reset fields on iOS. Web uses `playwright-storage-state` with `auth.reset: "fresh_context"` and exact allowlisted origins. Use a named repository secret or `source: "prepare"` without a secret.
 - Unknown fields anywhere are rejected.
 
 ## Rules that end a walk
