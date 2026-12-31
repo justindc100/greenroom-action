@@ -154,7 +154,7 @@ Run the check against the working tree (the three files in place):
 node "<skill>/scripts/greenroom-onboard.mjs" check .
 ```
 
-It validates the manifest and the contract against Greenroom's schemas, the workflow against the reusable workflow's inputs and the current pin, the cross-file rules (platform vs network control, `allowed-hosts` equal to the manifest, `secrets.session` present only for secret-backed imports, authenticated claims backed by a mechanism, every state's `sources` matching a real file), the CocoaPods pin against the lockfile (and refuses an unpinned `pod install` or a missing lockfile), a private-looking value or the secrets context in `prepare`, and lists any remaining import path. Shell comments in `prepare` are ignored. Fix everything it names and rerun.
+Check the workflow pin, network settings, sign-in method, file mappings and build commands. Declare hosts once in the manifest. Keep `secrets.session` only for secret-backed imports. Check that each state's `sources` matches a real file and that the CocoaPods version matches the lockfile. Keep secrets out of `prepare`. Fix any errors and rerun the check.
 
 When available, run `greenroom doctor .` and add `--url URL` for a local signed-out Chrome smoke on an isolated preview. The owner can validate a private payload with `--session-file PATH`. No local check proves a hosted signed-in walk.
 

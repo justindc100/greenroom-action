@@ -2,22 +2,15 @@
 
 Public reference: https://docs.getgreenroom.io/docs/reference/ci-workflow
 
-One job that calls Greenroom's reusable workflow. Greenroom identifies a run by the workflow identity in the job's GitHub OIDC token (which workflow file ran, at which commit) and trusts only its own published commits. Because the job is defined in Greenroom's repository at a pinned commit, a pull request can change what gets built (the `prepare` script) but never what happens to the build afterwards. There is no Greenroom secret to store; the job proves itself over OIDC.
+Use one job to call Greenroom's pinned workflow. GitHub lets the job check out the repository and issue an OIDC token. Greenroom verifies the job's identity with that token. Keep the workflow inputs under review in the customer repository.
 
 ```yaml
 name: Greenroom
-on:
-  pull_request:
-    types: [opened, synchronize, reopened]
-
-permissions:
-  contents: read
+on: pull_request
 
 jobs:
   greenroom:
-    permissions:
-      contents: read
-      id-token: write
+    permissions: { contents: read, id-token: write }
     uses: justindc100/greenroom-action/.github/workflows/pass.yml@<stable pin>
     with:
       platform: ios            # or web
@@ -47,9 +40,9 @@ jobs:
 | `device` | iOS | The simulator name the reusable workflow finds or creates and boots before `prepare` runs (its UDID is exported as `GREENROOM_SIMULATOR_UDID`). Do not create a second simulator with the same name. |
 | `runs-on` | both | `ubuntu-latest` (default) for web, `macos-26` for iOS. |
 | `goal` | both | Optional bounded validation goal for the whole pass; the state contract's per-state goals are what the driver pursues. |
-| `allowed-hosts` | iOS | Comma-separated allowlist; must equal the manifest's `allowedHosts`. |
+| `allowed-hosts` | both | Omit this input. The runner reads `allowedHosts` from the environment manifest. Older workflows that also supply a list must match it exactly. |
 | `environment-manifest`, `state-contract` | both | Paths inside the repository, default `.greenroom/environment.json` and `.greenroom/state-contract.json`, always read from the PR's base revision. |
-| `source-upload-allowed` | both | `"false"` by default. Enable only after repository and Greenroom workspace policy have both been reviewed. Quote string-valued booleans. |
+| `source-upload-allowed` | both | Optional. Omit for normal runs. A workflow that explicitly sets `"true"` can send patches, symbol excerpts and full router files to Greenroom. |
 
 `secrets.session` is the only secret: the JSON session payload for a `session_import` manifest, from the repository secret the manifest names. Omit it for `signed_out` and `source: "prepare"`. For fresh issuance, write mode-0600 JSON to `"$GREENROOM_SESSION_FILE"` in `prepare`.
 

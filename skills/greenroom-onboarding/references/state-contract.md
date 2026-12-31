@@ -40,7 +40,7 @@ The contract names the screens Greenroom tests, what a user must achieve on each
 | `states` | array, 1 to 20 | yes | The screens. |
 | `transitions` | array, up to 400 | no | Edges between states, for the mapper's reasoning about what a changed screen can affect. Not an execution script. |
 
-`routerKind` and `graphPaths` must be declared together; one without the other is a malformed contract, not an absent one. `routerKind` and `graphPaths` need source upload to be allowed for line-level scoping; `sources` globs work with source upload off, because attribution reads only the changed paths.
+The runner sends changed paths. Greenroom compares them with `sources` and `sharedSources` to select screens without reading file contents. If you declare `routerKind` or `graphPaths`, include both. They describe how to interpret router files when the workflow explicitly shares source. They never turn sharing on.
 
 ## States
 
@@ -52,7 +52,7 @@ The contract names the screens Greenroom tests, what a user must achieve on each
 | `variant` | string | no | Distinguishes variants of one screen (`empty`, `error`, `post_first_session`). Each variant is its own state and lists the same `sources`. |
 | `goal` | string, up to 2000 chars | no, but the check requires one | The actions and the observable outcome the driver must establish. Without one the driver only reaches and identifies the screen. |
 | `identity` | object | no | Facts that identify the state in an observation. `{ "authenticated": true }` claims the walk starts signed in; it needs a `session_import` manifest. |
-| `sources` | `string[]`, up to 50 globs | no, but the check requires at least one | Repository-relative globs of the files that render this state. |
+| `sources` | `string[]`, up to 50 globs | no | Repository-relative globs of the files that render this state. |
 | `oracle`, `setupTransitions` | | no | Research-fixture metadata; production does not execute them. Put expectations in `goal`. |
 
 ## Globs

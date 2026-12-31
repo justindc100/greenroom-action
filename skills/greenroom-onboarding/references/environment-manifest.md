@@ -43,7 +43,7 @@ The owner's attestation of what environment the virtual user may touch. Validate
 ## Rules that end a walk
 
 - Any request to a host not in `allowedHosts` is contained and the walk ends with the violation and the host recorded. The fix is completing the allowlist. The number one first-run failure is a missing font or analytics host.
-- iOS `allowed-hosts` in the workflow must equal the manifest's list, or the runner refuses to start.
+- Keep the allowlist in this manifest. If an existing workflow also sets `allowed-hosts`, remove the duplicate or make sure both lists match.
 
 ## Deciding the lists
 
