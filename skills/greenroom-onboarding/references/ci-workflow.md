@@ -23,7 +23,7 @@ jobs:
       platform: ios            # or web
       app-id: my-app
       ...
-    secrets:                   # signed-in iOS apps only
+    secrets:                   # secret-backed imports only
       session: ${{ secrets.GREENROOM_SESSION }}
 ```
 
@@ -40,8 +40,8 @@ jobs:
 | `platform` | both | `web` or `ios`. Constrains which `networkControl` the manifest may declare. |
 | `app-id` | both | The app's stable slug in Greenroom; the owner names the app the same in the dashboard. |
 | `prepare` | both | Shell that builds and, for web, serves the preview. Runs inside the job with no credentials beyond OIDC. Background a server with `&`. |
-| `target-url` | web | The preview URL to walk; its host must be in `allowedHosts`. The drafts use `http://127.0.0.1:4173/`. |
-| `artifact-path` | both | The served directory (web) or the `.app` bundle (iOS). Its content digest attests what was walked. |
+| `target-url` | web | The preview URL to walk; its host must be in `allowedHosts`. Defaults to `http://127.0.0.1:4173/`. With `--preview-url` the draft skips building and uses the supplied deployment. |
+| `artifact-path` | both | The served directory (web) or the `.app` bundle (iOS). Preview-URL mode hashes the checkout (`.`). Verify separately that the deployment matches the PR. |
 | `artifact-name` | iOS | Optional: a workflow artifact from a separate secretless build job, downloaded to `artifact-path` before the pass. |
 | `app` | iOS | The bundle identifier of the simulator build. |
 | `device` | iOS | The simulator name the reusable workflow finds or creates and boots before `prepare` runs (its UDID is exported as `GREENROOM_SIMULATOR_UDID`). Do not create a second simulator with the same name. |
@@ -51,7 +51,7 @@ jobs:
 | `environment-manifest`, `state-contract` | both | Paths inside the repository, default `.greenroom/environment.json` and `.greenroom/state-contract.json`, always read from the PR's base revision. |
 | `source-upload-allowed` | both | `"false"` by default. Enable only after repository and Greenroom workspace policy have both been reviewed. Quote string-valued booleans. |
 
-`secrets.session` is the only secret: the JSON session payload for a `session_import` manifest, from the repository secret the manifest names. Leave it out for a `signed_out` manifest.
+`secrets.session` is the only secret: the JSON session payload for a `session_import` manifest, from the repository secret the manifest names. Omit it for `signed_out` and `source: "prepare"`. For fresh issuance, write mode-0600 JSON to `"$GREENROOM_SESSION_FILE"` in `prepare`.
 
 ## What the job does
 
@@ -59,7 +59,7 @@ jobs:
 2. Reads the manifest and the state contract from the PR's **base** commit. A PR that edits `.greenroom/` still runs under the old policy; the new policy applies once it merges. This is why setup must be merged before the test PR.
 3. Runs `prepare`.
 4. Digests `artifact-path`.
-5. (iOS, `session_import`) resets the simulator Keychain, installs the build fresh, writes the session from outside the app.
+5. For `session_import`, imports web storage into a fresh context or writes the simulator Keychain after a fresh install.
 6. Runs the pass and posts the handoff as a GitHub Check run: success on a clean scoped pass, neutral otherwise. Advisory: it never blocks a merge.
 
 ## The iOS `prepare` block the draft writes

@@ -2,7 +2,7 @@
 
 Public contract: https://docs.getgreenroom.io/docs/concepts/authenticated-apps
 
-An app with a sign-in wall needs a session before Greenroom can inspect its authenticated screens. The job's OIDC token authenticates the runner to Greenroom; it does not sign the runner into the app. The one supported way for a signed-in iOS journey to start authenticated is **session import**: the owner issues a disposable session, stores it as one repository secret, and the runner writes it into the simulator Keychain from outside the app before first launch.
+An app with a sign-in wall needs a session before Greenroom can inspect its authenticated screens. The job's OIDC token authenticates the runner to Greenroom; it does not sign the runner into the app. Session import starts web journeys in a fresh Playwright context and iOS journeys with a fresh simulator install and Keychain reset. Both take a reusable secret or a disposable session minted in `prepare`.
 
 Two kinds of checks, and only the first is in scope:
 
@@ -13,7 +13,23 @@ Two kinds of checks, and only the first is in scope:
 
 Session import does not test Apple, Google, password, MFA or account creation; those, purchases, physical devices and credential entry by the virtual user are outside the contract. A synthetic subscription grants access for that test only.
 
-## The manifest `auth` block
+## Web sessions
+
+Use `greenroom discover-hosts URL --production-hosts prod.host` on an isolated preview and review the results. Draft with `--auth session_import --preview-url URL`, or omit `--preview-url` for the built-in local server. The manifest's `auth` block for the static-secret path looks like this.
+
+```json
+{
+  "mechanism": "session_import",
+  "source": "secret",
+  "secret": "GREENROOM_SESSION",
+  "target": { "kind": "playwright-storage-state", "origins": ["https://preview.example.test"] },
+  "reset": "fresh_context"
+}
+```
+
+Use `networkControl: "playwright"`. Every cookie host and origin host must be in `allowedHosts` and absent from `productionHosts`. Keep origins exact, including scheme and port. For reusable sessions the owner runs `greenroom auth capture URL --allowed-hosts preview.example.test --production-hosts example.com`, signs in with a disposable account, presses Enter, and compares the printed snippet with the draft. Capture supports cookies and localStorage. The owner checks `greenroom doctor --session-file .greenroom-session.json`, sets the repository secret via the printed command, then deletes the file. Never read the capture into agent context. The optional `doctor --url URL` smoke runs signed out.
+
+## iOS manifest `auth` block
 
 Absent means `{ "mechanism": "signed_out" }`.
 
@@ -40,7 +56,7 @@ Absent means `{ "mechanism": "signed_out" }`.
 | `target.accessGroup` | Optional. Only if the app reads its items from an explicit Keychain access group. By default the runner's writer is signed with the build's own entitlements and bundle identifier, so items land where the app's own writes go. |
 | `reset` | Must be `fresh_install`, and `resetStrategy` must be `fresh_install`. Keychain items survive an uninstall, so the runner resets the simulator Keychain before every install; a stale session can never sign in silently. |
 
-iOS only. A manifest that declares `session_import` for a web run is rejected. A state contract that claims a signed-in start (`identity.authenticated: true`) while the manifest is `signed_out` is rejected at preflight, before any spend.
+A state contract that claims a signed-in start (`identity.authenticated: true`) while the manifest is `signed_out` is rejected at preflight, before any spend.
 
 ## The workflow
 
@@ -49,26 +65,25 @@ iOS only. A manifest that declares `session_import` for a web run is rejected. A
       session: ${{ secrets.GREENROOM_SESSION }}
 ```
 
-under the job that `uses:` the reusable workflow, with the secret name the manifest declares. Leave it out for a `signed_out` manifest. If the manifest declares `session_import` and the secret is missing or is not the expected JSON object, the job stops at preflight with a named error and no run starts.
-
-Note for `prepare`: the secret is passed to the runner step only; the `prepare` script does not see it (a reusable workflow's inputs cannot carry the `secrets` context at all). A backend that is created fresh inside the job cannot therefore accept a pre-issued session; the isolated backend must exist before the job and the session must be issued against it. `prepare` may export a **public** SDK key from a GitHub Actions variable when the app needs one to start (see `environment-manifest.md`); it never carries a private key.
+Use this block under the calling job only for reusable payloads (`source: "secret"`, the default).
 
 ## Rotating refresh tokens
 
-The contract stores one session and presents it on every pass. That assumes the stored refresh token can be presented more than once. Many backends rotate: the refresh handler issues a new refresh token, invalidates the presented one, and revokes the whole token family if an already-rotated token is presented again. Against such a backend the repository secret works for exactly one pass: the app rotates it during the first walk, the stored value is now stale, and the second pass lands on the sign-in wall (a blocked walk, the correct signal, but not the intended one).
+For rotating refresh tokens or a backend created in the job, use `--auth-source prepare` on either platform. Set `"source": "prepare"`, omit `auth.secret` and `secrets.session`, and append the following to `prepare` after the isolated backend is available.
 
-Read the backend's refresh handler before finishing the onboarding, and say which case applies. Two options for the owner when it rotates:
+```bash
+umask 077
+node scripts/greenroom-session.mjs > "$GREENROOM_SESSION_FILE"
+chmod 600 "$GREENROOM_SESSION_FILE"
+```
 
-- **(a) Per-pass issuance.** The session is minted for each pass instead of stored once. The runner will accept a session the `prepare` step issues against the isolated backend and hands over through a file the workflow exports (a `source: prepare` mode beside the repository secret), which also removes the "backend must exist before the job" constraint. This is the documented primary path for rotating backends and is **available from the runner release after 0.3.16**; until it ships, the owner reissues the repository secret before every pass.
-- **(b) A reuse allowance on the isolated backend** for that one synthetic account: the backend skips rotation (or tolerates re-presentation without family revocation) for the disposable account only. This is the backend's choice and never an app change; it must not exist on production.
-
-Recommendation: (a) once available; (b) if the owner prefers it. Either way the checklist says which one the owner chose, because the first pass after the rotation surprise is otherwise indistinguishable from a broken import.
+The customer supplies the issuer script. It must emit only a fresh Playwright storage state or iOS account map on stdout. The runner reads and unlinks the private file. Keep backend keys and credentials out of `prepare` and logs. A reused rotating token can invalidate the session family. Never weaken production rotation or add an app bypass.
 
 ## Startup system alerts
 
 A signed-in app often requests a permission on first launch for an already-onboarded user (notifications on the way to the home tab). The iOS alert then appears before the entry screen, on every fresh install. The driver sees it as the whole screen, never grants a permission (a policy denial), may decline it ("Don't Allow", "Not Now"), and continues on what the app shows next. Write it into the entry state's goal ("decline the notifications alert, then confirm Today…"), make sure the app proceeds after a decline, and treat a screen that needs the permission granted as out of scope. The full rule is in `state-contract.md`.
 
-## The payload the owner stores
+## The iOS payload
 
 One JSON object whose keys are exactly the declared `accounts` and whose values are the strings the app expects there:
 
@@ -80,11 +95,11 @@ One JSON object whose keys are exactly the declared `accounts` and whose values 
 - **In the state the entry state needs.** A valid session is not enough when the gated layout also redirects on server-side state: an app whose bootstrap hydrates "has completed onboarding" from the backend sends a bare account to `/onboarding`, and the first pass then reads as a broken import. Read the gated layout's conditions, answer "what server-side state must this account have for a fresh launch to land on `entryState`?" (completed onboarding, a built plan, a tier, a role), put the account in that state before issuing its session, and record the answer in the manifest notes (`--account-state`) and as the first checklist item.
 - **Issued by the backend's normal session issuer**: the same function or endpoint that sign-in calls (`createSession(userId)`, a test-only issuance endpoint that only exists on the isolated backend). No bypass in the app; no backend signing keys in the app or in Greenroom.
 - **Long enough for a pass**: the job runs up to 45 minutes; a refresh token the app exchanges on launch is the right shape. A short-lived access token alone expires before the walk.
-- Stored as a repository secret with the declared name; never in a workflow input, a file, a commit, a PR comment or a chat.
+- Use the named repository secret or private prepare file. Keep values out of workflow inputs, commits, PR comments and chat.
 - Rotated on a schedule, and immediately if it was ever printed. Revoked, with the account's data deleted, when the account is retired; a revoked session makes the next pass stop at the sign-in wall, the correct signal to reissue.
 - Separate accounts (and, if needed, separate manifests on separate branches) for free, entitled, expired and signed-out states.
 
-## What the runner does
+## What the iOS runner does
 
 1. Validates the `auth` block and the payload before a run is minted (missing secret, undeclared account, non-string value: preflight errors, no spend).
 2. Boots the named simulator, uninstalls any prior copy, installs the build, **resets the simulator Keychain**.

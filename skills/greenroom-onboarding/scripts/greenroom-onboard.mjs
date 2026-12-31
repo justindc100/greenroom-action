@@ -28,7 +28,7 @@ const DOCS_ORIGIN = "https://docs.getgreenroom.io";
 const WORKFLOW_PATH = "justindc100/greenroom-action/.github/workflows/pass.yml";
 const SECRET_NAME = /^[A-Z][A-Z0-9_]{2,63}$/;
 const SLUG = /^[a-z0-9][a-z0-9._-]{0,63}$/;
-const FILES = { workflow: ".github/workflows/greenroom.yml", environment: ".greenroom/environment.json", contract: ".greenroom/state-contract.json" };
+export const FILES = { workflow: ".github/workflows/greenroom.yml", environment: ".greenroom/environment.json", contract: ".greenroom/state-contract.json" };
 const WEB_PREVIEW_URL = "http://127.0.0.1:4173/";
 const IGNORED_DIRS = new Set([".git", "node_modules", "Pods", "build", "dist", ".next", ".vercel", ".claude", ".codex", ".cursor", ".idea", ".vscode", "coverage", "android", "DerivedData", ".expo", "vendor", ".greenroom-draft", "__pycache__", ".build", "web-build"]);
 const HIDDEN_DIRS_READ = new Set([".github", ".greenroom"]);
@@ -37,7 +37,7 @@ const HIDDEN_DIRS_READ = new Set([".github", ".greenroom"]);
 const NOT_THE_APP = /^(server|backend|api|docs?|design|marketing|fastlane|e2e|__mocks__|tests?|scripts|infra|terraform|\.github|\.greenroom)\//;
 // Files whose contents may hold secrets are never read; only *.example and
 // *.sample dotenv files are.
-const SECRET_FILE = /(^|\/)\.env(\.[^/]*)?$|(^|\/)(secrets?|credentials?)\.(json|ya?ml)$|\.(pem|p12|key|keystore|jks|mobileprovision)$/;
+const SECRET_FILE = /(^|\/)\.greenroom-session\.json$|(^|\/)\.env(\.[^/]*)?$|(^|\/)(secrets?|credentials?)\.(json|ya?ml)$|\.(pem|p12|key|keystore|jks|mobileprovision)$/;
 const DOTENV_EXAMPLE = /(^|\/)\.env(\.[^/]*)?\.(example|sample)$/;
 const SOURCE_EXT = /\.(ts|tsx|js|jsx|mjs|cjs|swift|m|mm|json|plist|html|css|yml|yaml|py|sh|rb|txt|template)$/;
 
@@ -192,7 +192,7 @@ const KNOWN_SDK_HOSTS = [
 ];
 const LINK_ONLY_HOSTS = /^(docs\.|www\.)?(apps\.apple\.com|nextjs\.org|registry\.npmjs\.org|unpkg\.com|cdnjs\.cloudflare\.com|your-domain\.com|openapi\.vercel\.sh|react\.doctor|reactnavigation\.org|schemastore\.org|json\.schemastore\.org|play\.google\.com|docs\.expo\.dev|developer\.apple\.com|github\.com|x\.com|twitter\.com|instagram\.com|facebook\.com|linkedin\.com|tiktok\.com|youtube\.com|youtu\.be|reactnative\.dev|reactjs\.org|react\.dev|expo\.dev|nodejs\.org|npmjs\.com|pubmed\.ncbi\.nlm\.nih\.gov|cdc\.gov|who\.int|wikipedia\.org|en\.wikipedia\.org|json-schema\.org|www\.w3\.org|w3\.org|schema\.org|sentry\.io|revenuecat\.com|posthog\.com|auth\.expo\.io|example\.com|example\.org|example\.test|localhost)$/i;
 const IMPORT_PATH_PATTERNS = [
-  { code: "greenroom-session-file", pattern: /greenroom-session(?:\.json)?|GREENROOM_SESSION_FILE|install-session/i, why: "a session file written into the app container for the app to import" },
+  { code: "greenroom-session-file", pattern: /greenroom-session(?:\.json)?|install-session/i, why: "a session file written into the app container for the app to import" },
   { code: "in-app-session-importer", pattern: /importGreenroomSession|SessionBootstrap|GREENROOM_QA|greenroomSession|importSession\s*\(|injectSession|seedSession/, why: "an in-app importer compiled into a test build" },
   { code: "keychain-writer-in-repo", pattern: /SecItemAdd|kSecClassGenericPassword|security\s+add-generic-password|simctl\s+keychain/, why: "a Keychain writer kept in the repository; Greenroom writes the Keychain from outside the app now" },
   { code: "launch-argument-session", pattern: /ProcessInfo\.processInfo\.(arguments|environment)|launchArguments|SIMCTL_CHILD_|simctl\s+launch[^\n]*--env|CommandLine\.arguments/, why: "a launch argument or environment read that could carry a session" },
@@ -219,7 +219,7 @@ function detectFramework(root, projectRoot, deps, files) {
   const has = (name) => Object.prototype.hasOwnProperty.call(deps, name);
   const prefix = projectRoot === "." ? "" : `${projectRoot}/`;
   const xcode = files.filter((file) => /\.(xcodeproj|xcworkspace)$/.test(file) && !file.includes("/Pods/"));
-  if (has("expo")) return { framework: "expo", platform: "ios" };
+  if (has("expo") || has("expo-router")) return { framework: "expo", platform: "ios" };
   if (has("react-native")) return { framework: "react-native", platform: "ios" };
   if (has("next")) return { framework: "next", platform: "web" };
   if (has("vite")) return { framework: "vite", platform: "web" };
@@ -492,7 +492,7 @@ function detectAuth(root, projectRoot, deps, files, router) {
   const gatedDirs = [];
   for (const layout of router.layouts ?? []) if (/<Redirect\b/.test(layout.text) && /(isAuthenticated|isSignedIn|isLoggedIn|\bauth\b|\bsession\b|\buser\b)/.test(layout.text)) gatedDirs.push(layout.dir);
   const signInRoutes = (router.routes ?? []).filter((route) => /(sign-?in|login|auth|onboarding|welcome|register|sign-?up)/i.test(route.id)).map((route) => route.id);
-  const providers = ["expo-apple-authentication", "@react-native-google-signin/google-signin", "expo-auth-session", "@react-native-firebase/auth", "@clerk/clerk-expo", "@supabase/supabase-js", "react-native-app-auth"].filter((name) => deps[name]);
+  const providers = ["expo-apple-authentication", "@react-native-google-signin/google-signin", "expo-auth-session", "@react-native-firebase/auth", "@clerk/clerk-expo", "@supabase/supabase-js", "react-native-app-auth", "next-auth", "@auth/core", "@clerk/nextjs", "@clerk/clerk-react", "@auth0/auth0-react", "@auth0/nextjs-auth0", "firebase", "@supabase/ssr"].filter((name) => deps[name]);
   // A wall needs a way in: a sign-in route or a provider SDK. A gated layout
   // alone can be an anonymous device account created silently at first launch.
   const signIn = signInRoutes.some((route) => /(sign-?in|login|register|sign-?up)/i.test(route));
@@ -673,26 +673,37 @@ function sourceGraph(root, prefix, files, router, auth, { exclude = [] } = {}) {
 // builds it (same lines, same comments) so a plain draft is byte-identical to
 // the product's own download; the Expo, bare React Native and Xcode prepare
 // recipes and the `secrets:` block are this script's additions.
-function workflowInputs({ platform, framework, projectRoot, slug, bundleId, appName, device, allowedHosts, prepare, artifactPath }) {
+function workflowInputs({ platform, framework, projectRoot, slug, bundleId, appName, device, allowedHosts, prepare, artifactPath, previewUrl, auth }) {
   const root = projectRoot ?? ".";
   const cd = root === "." ? [] : [`  cd ${root}`];
   const prefix = root === "." ? "" : `${root}/`;
+  // Quote scalar-looking slugs so GitHub always receives a string.
+  const appId = /^[0-9]|^(true|false|null)$/.test(slug) ? JSON.stringify(slug) : slug;
+  const mint = auth?.source === "prepare" ? [
+    "  # Supply a test-only issuer that writes only the session JSON to stdout.",
+    "  umask 077",
+    '  node scripts/greenroom-session.mjs > "$GREENROOM_SESSION_FILE"',
+    '  chmod 600 "$GREENROOM_SESSION_FILE"',
+  ] : [];
   if (platform === "web") {
+    if (previewUrl) return ["platform: web", `app-id: ${appId}`,
+      ...(mint.length ? ["prepare: |", ...cd, ...mint] : []),
+      `target-url: ${previewUrl}`, "# Hashes the checkout. Verify the preview serves this PR.", "artifact-path: ."];
     const next = framework === "next";
     const serve = next ? "  npm run start -- --hostname 127.0.0.1 --port 4173 > serve.log 2>&1 &" : `  npx --yes serve@14.2.4 -l 4173 -s ${artifactPath ?? "dist"} > serve.log 2>&1 &`;
-    return ["platform: web", `app-id: ${slug}`, "# Review build commands and test-environment variables before merging.", "prepare: |", ...cd, ...(prepare ?? ["  npm ci && npm run build", serve]),
-      `  for i in $(seq 1 30); do curl -sf ${WEB_PREVIEW_URL} >/dev/null && break; sleep 1; done`, `  curl -fsS ${WEB_PREVIEW_URL} >/dev/null`,
+    return ["platform: web", `app-id: ${appId}`, "# Review build commands and test-environment variables before merging.", "prepare: |", ...cd, ...(prepare ?? ["  npm ci && npm run build", serve]),
+      `  for i in $(seq 1 30); do curl -sf ${WEB_PREVIEW_URL} >/dev/null && break; sleep 1; done`, `  curl -fsS ${WEB_PREVIEW_URL} >/dev/null`, ...mint,
       `target-url: ${WEB_PREVIEW_URL}`, `artifact-path: ${prefix}${artifactPath ?? (next ? ".next" : "dist")}`];
   }
-  return ["platform: ios", "runs-on: macos-26", `app-id: ${slug}`, `app: ${bundleId ?? "REPLACE_WITH_TEST_BUNDLE_ID"}`, `device: ${device ?? "Greenroom QA"}`,
-    "# Required: supply a simulator build script for your Xcode or Expo project.", "prepare: |", ...cd, ...(prepare ?? ["  ./scripts/build-simulator.sh"]),
+  return ["platform: ios", "runs-on: macos-26", `app-id: ${appId}`, `app: ${bundleId ?? "REPLACE_WITH_TEST_BUNDLE_ID"}`, `device: ${device ?? "Greenroom QA"}`,
+    "# Required: supply a simulator build script for your Xcode or Expo project.", "prepare: |", ...cd, ...(prepare ?? ["  ./scripts/build-simulator.sh"]), ...mint,
     `artifact-path: ${prefix}${artifactPath ?? `build/${appName ?? "REPLACE_WITH_APP_NAME"}.app`}`, `allowed-hosts: ${allowedHosts?.length ? allowedHosts.join(",") : "REPLACE_WITH_TEST_BACKEND_HOST"}`];
 }
 
 const indent = (lines, spaces) => lines.map((line) => " ".repeat(spaces) + line).join("\n");
 
 export function workflowYaml(options) {
-  const secrets = options.auth?.mechanism === "session_import" ? `\n    # The disposable session for a signed-in start (auth.mechanism session_import).\n    # The value lives only in the repository secret; the manifest names it.\n    secrets:\n      session: \${{ secrets.${options.auth.secret} }}` : "";
+  const secrets = options.auth?.mechanism === "session_import" && options.auth.source !== "prepare" ? `\n    # The disposable session for a signed-in start (auth.mechanism session_import).\n    # The value lives only in the repository secret; the manifest names it.\n    secrets:\n      session: \${{ secrets.${options.auth.secret} }}` : "";
   return `name: Greenroom
 on:
   pull_request:
@@ -886,7 +897,16 @@ function toStates(report, { auth, maxStates = 20, exclude = [], authenticated = 
 
 const list = (value) => String(value).split(",").map((entry) => entry.trim()).filter(Boolean);
 
-export async function draft(root, values) {
+function previewAddress(input) {
+  let url;
+  try { url = new URL(input); } catch { throw new Error("Expected an absolute preview URL."); }
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash || url.href.includes("${{")) {
+    throw new Error("Use a literal HTTP(S) preview URL without credentials, query or fragment.");
+  }
+  return url;
+}
+
+export async function buildDraft(root, values) {
   const exclude = values.exclude ? list(values.exclude) : [];
   const report = detect(root, { projectRoot: values.root ?? null, exclude });
   const repo = await loadRepoModules();
@@ -900,28 +920,49 @@ export async function draft(root, values) {
   if (!pin) throw new Error("No workflow pin: pass --pin <sha> (from the quickstart's uses: line) or drop --offline so the docs can be read");
   const mechanism = values.auth ?? (report.auth.wall && platform === "ios" ? "session_import" : "signed_out");
   if (!["signed_out", "session_import"].includes(mechanism)) throw new Error("--auth must be signed_out or session_import");
-  const secret = values.secret ?? "GREENROOM_SESSION";
+  const source = values["auth-source"] ?? "secret";
+  if (!["prepare", "secret"].includes(source)) throw new Error("--auth-source must be secret or prepare");
+  if (values["auth-source"] && mechanism !== "session_import") throw new Error("--auth-source requires --auth session_import");
+  if (values["preview-url"] && platform !== "web") throw new Error("--preview-url requires web");
+  const preview = previewAddress(values["preview-url"] ?? WEB_PREVIEW_URL);
+  const auth = { mechanism };
   if (mechanism === "session_import") {
-    if (platform !== "ios") throw new Error("session import is supported for iOS runs only");
-    if (!SECRET_NAME.test(secret)) throw new Error("--secret is the NAME of the repository secret (A-Z, 0-9, _), never its value");
+    if (values["auth-source"]) auth.source = source;
+    if (source === "secret") {
+      auth.secret = values.secret ?? "GREENROOM_SESSION";
+      if (!SECRET_NAME.test(auth.secret)) throw new Error("--secret is the NAME of the repository secret (A-Z, 0-9, _), never its value");
+    } else if (values.secret !== undefined) throw new Error("Omit --secret for prepare issuance");
+    if (platform === "web") {
+      auth.target = { kind: "playwright-storage-state", origins: [preview.origin] };
+      auth.reset = "fresh_context";
+    } else {
+      const accounts = values.accounts ? list(values.accounts) : report.auth.accounts;
+      auth.target = { kind: values["target-kind"] ?? report.auth.kind ?? "expo-secure-store",
+        service: values.service ?? report.auth.service ?? "app:no-auth",
+        accounts: accounts.length ? accounts.slice(0, 8) : ["REPLACE_WITH_SESSION_KEY"] };
+      if (values["access-group"]) auth.target.accessGroup = values["access-group"];
+      auth.reset = "fresh_install";
+    }
   }
-  const accounts = values.accounts ? list(values.accounts) : report.auth.accounts;
-  const targetKind = values["target-kind"] ?? report.auth.kind ?? "expo-secure-store";
-  const service = values.service ?? report.auth.service ?? "app:no-auth";
-  const auth = mechanism === "session_import" ? { mechanism, secret, target: { kind: targetKind, service, accounts: accounts.length ? accounts.slice(0, 8) : ["REPLACE_WITH_SESSION_KEY"] }, reset: "fresh_install" } : { mechanism: "signed_out" };
-  if (values["access-group"] && auth.mechanism === "session_import") auth.target.accessGroup = values["access-group"];
 
   const allowedHosts = values["allowed-hosts"] ? list(values["allowed-hosts"]) : null;
-  const productionHosts = values["production-hosts"] ? list(values["production-hosts"]) : uniq([...report.hosts.literal.filter((entry) => entry.kind === "api-or-service" || entry.kind === "asset-cdn").map((entry) => entry.host), ...report.hosts.sdk.flatMap((entry) => entry.hosts).filter((host) => !host.startsWith("<") && host !== "ingest.sentry.io")]);
+  if (allowedHosts?.some(host => /[\s/@:*?#$]/.test(host) && !/^\[[a-f0-9:]+\]$/i.test(host))) throw new Error("Use exact hostnames in --allowed-hosts");
+  const productionHosts = values["production-hosts"] !== undefined ? list(values["production-hosts"]) : uniq([...report.hosts.literal.filter((entry) => entry.kind === "api-or-service" || entry.kind === "asset-cdn").map((entry) => entry.host), ...report.hosts.sdk.flatMap((entry) => entry.hosts).filter((host) => !host.startsWith("<") && host !== "ingest.sentry.io")]);
   const manifest = manifestSkeleton(platform, repo);
-  if (platform === "web") manifest.allowedHosts = uniq(["127.0.0.1", ...(allowedHosts ?? report.hosts.literal.filter((entry) => entry.kind === "font-cdn").map((entry) => entry.host))]);
+  if (values["preview-url"]) manifest.classification = "preview";
+  if (platform === "web") manifest.allowedHosts = uniq([preview.hostname, ...(allowedHosts ?? report.hosts.literal.filter((entry) => entry.kind === "font-cdn").map((entry) => entry.host))]);
   else manifest.allowedHosts = allowedHosts ?? ["REPLACE_WITH_TEST_BACKEND_HOST"];
+  if (values["production-hosts"] && productionHosts.some(host => manifest.allowedHosts.some(h => h.toLowerCase() === host.toLowerCase()))) throw new Error("A production host cannot be in allowedHosts");
   manifest.productionHosts = productionHosts.filter((host) => !manifest.allowedHosts.map((value) => value.toLowerCase()).includes(host.toLowerCase()));
   manifest.sandboxPurchases = values["sandbox-purchases"] === "true" || values["sandbox-purchases"] === true;
   if (platform === "ios") manifest.notes = values.notes ?? `${framework === "expo" ? "Release simulator build" : "Simulator build"} compiled against the isolated test backend in allowedHosts (sandboxed_backend); production hosts are listed so a walk can prove it never reached one.`;
   manifest.auth = auth;
 
   const { contract, omitted, noInbound } = toStates(report, { auth, exclude, authenticated: values.authenticated ? list(values.authenticated) : [], entryOverride: values.entry ?? null });
+  if (platform === "web" && mechanism === "session_import" && !values.authenticated) {
+    const entry = contract.states.find(state => state.id === contract.entryState);
+    if (entry && !report.auth.signInRoutes.includes(entry.id)) entry.identity = { authenticated: true };
+  }
   if (values.entry && !contract.states.some((state) => state.id === values.entry)) throw new Error(`--entry ${values.entry} is not a drafted state`);
   // The account precondition: what server-side state the disposable account
   // must have for a fresh launch to land on the entry state (completed
@@ -931,7 +972,7 @@ export async function draft(root, values) {
   // agent answers it (--account-state) the notes carry a named placeholder.
   const accountState = values["account-state"] ? String(values["account-state"]).trim() : null;
   if (accountState && !/^[^\n]{1,400}$/.test(accountState)) throw new Error("--account-state is one line of at most 400 characters describing the account's server-side state (never a credential)");
-  if (auth.mechanism === "session_import" && !values.notes) manifest.notes = `${manifest.notes} Account precondition for entryState ${contract.entryState}: ${accountState ?? `${ACCOUNT_STATE_PLACEHOLDER} (what server-side state the disposable account must have so a fresh launch with the imported session lands on ${contract.entryState} instead of onboarding or sign-in; pass --account-state or edit this note)`}.`;
+  if (auth.mechanism === "session_import" && !values.notes) manifest.notes = `${manifest.notes ? manifest.notes + " " : ""}Account precondition for entryState ${contract.entryState}: ${accountState ?? `${ACCOUNT_STATE_PLACEHOLDER} (what server-side state the disposable account must have so a fresh launch with the imported session lands on ${contract.entryState} instead of onboarding or sign-in; pass --account-state or edit this note)`}.`;
   const appName = values["app-name"] ?? report.build.appName ?? "REPLACE_WITH_APP_NAME";
   const scheme = values.scheme ?? report.build.scheme ?? appName;
   const bundleId = values["bundle-id"] ?? report.build.bundleId ?? null;
@@ -946,8 +987,14 @@ export async function draft(root, values) {
     prepare = report.build.hasBuildSimulatorScript ? null : iosPrepare({ ...report, framework }, { appName, scheme, projectRoot, sdkKeys });
     artifactPath = `build/${appName}.app`;
   } else artifactPath = framework === "next" ? ".next" : report.build.outputDir ?? "dist";
-  const workflow = workflowYaml({ uses: pin.uses, platform, framework: platform === "web" ? (framework === "next" ? "next" : "vite") : "custom", projectRoot, slug, bundleId, appName, device, allowedHosts: platform === "ios" ? manifest.allowedHosts : null, prepare, artifactPath, auth });
+  const workflow = workflowYaml({ uses: pin.uses, platform, framework: platform === "web" ? (framework === "next" ? "next" : "vite") : "custom", projectRoot, slug, bundleId, appName, device, allowedHosts: platform === "ios" ? manifest.allowedHosts : null, prepare, artifactPath, auth, previewUrl: values["preview-url"] ? preview.href : null });
 
+  return { workflow, pin, platform, framework, slug, auth, manifest, contract, omitted, noInbound, backendHost, sdkKeys, accountState, report };
+}
+
+export async function draft(root, values) {
+  const { workflow, ...result } = await buildDraft(root, values);
+  const { manifest, contract } = result;
   const out = path.resolve(values.out);
   fs.mkdirSync(out, { recursive: true });
   const written = [];
@@ -959,7 +1006,7 @@ export async function draft(root, values) {
     fs.writeFileSync(target, `${text}\n`);
     written.push(posix(path.relative(out, target)));
   }
-  return { out, written, pin, platform, framework, slug, auth, manifest, contract, omitted, noInbound, backendHost, sdkKeys, accountState, inPlace: out === path.resolve(root), report };
+  return { ...result, out, written, inPlace: out === path.resolve(root) };
 }
 const ACCOUNT_STATE_PLACEHOLDER = "REPLACE_WITH_ACCOUNT_STATE";
 
@@ -1038,8 +1085,25 @@ function validateManifest(value, issues) {
   if (!isObject(auth)) issue("auth must be an object");
   else if (auth.mechanism === "signed_out") { if (Object.keys(auth).length !== 1) issue("auth: signed_out takes no other field"); }
   else if (auth.mechanism === "session_import") {
-    for (const key of Object.keys(auth)) if (!["mechanism", "secret", "target", "reset"].includes(key)) issue(`auth: unknown field ${key}`);
-    if (typeof auth.secret !== "string" || !SECRET_NAME.test(auth.secret)) issue("auth.secret must be an environment-variable style secret NAME (A-Z, 0-9, _), never a value");
+    for (const key of Object.keys(auth)) if (!["mechanism", "source", "secret", "target", "reset"].includes(key)) issue(`auth: unknown field ${key}`);
+    const source = auth.source === undefined ? "secret" : auth.source;
+    if (!["secret", "prepare"].includes(source)) issue("auth.source must be secret or prepare");
+    if (source === "secret" && (typeof auth.secret !== "string" || !SECRET_NAME.test(auth.secret))) issue("auth.secret must be an environment-variable style secret NAME (A-Z, 0-9, _), never a value");
+    if (source === "prepare" && auth.secret !== undefined) issue("Omit auth.secret for prepare");
+    if (auth.target?.kind === "playwright-storage-state") {
+      if (auth.reset !== "fresh_context") issue("Web sessions require auth.reset fresh_context");
+      const { origins, headers } = auth.target;
+      for (const key of Object.keys(auth.target)) if (!["kind", "origins", "headers"].includes(key)) issue(`auth.target: unknown field ${key}`);
+      if (!Array.isArray(origins) || !origins.length || origins.length > 10 || new Set(origins).size !== origins.length) issue("List 1 to 10 unique auth.target.origins");
+      else for (const origin of origins) {
+        try {
+          const url = previewAddress(origin);
+          if (url.origin !== origin || !hosts.includes(url.hostname)) throw new Error();
+        } catch { issue("Every auth.target origin must be an exact HTTP(S) origin in allowedHosts"); }
+      }
+      if (headers !== undefined && (!Array.isArray(headers) || headers.length > 8 || headers.some(name => typeof name !== "string" || !/^[a-zA-Z0-9-]{1,80}$/.test(name)) || new Set(headers.map(name => name.toLowerCase())).size !== headers.length)) issue("List at most eight unique header names");
+      return value;
+    }
     if (auth.reset !== "fresh_install") issue("auth.reset must be fresh_install");
     if (value.resetStrategy !== "fresh_install") issue("auth.reset: session import requires resetStrategy fresh_install");
     const target = auth.target;
@@ -1178,10 +1242,12 @@ export async function check(directory, values) {
       // from run to run); and a lockfile the prepare block copies must exist.
       if (/(^|[;&|]\s*|\n\s*)pod\s+install\b/.test(prepareCode) && !/\bpod\s+_\d+\.\d+\.\d+_\s+install\b/.test(prepareCode)) issues.push({ file: FILES.workflow, code: "cocoapods-unpinned", message: "prepare runs an unpinned `pod install`. Track a Podfile.lock (produce it once locally: `npx expo prebuild --platform ios --no-install && pod install --project-directory=ios`, then copy ios/Podfile.lock to .greenroom/Podfile.lock and commit it), copy it into ios/ in prepare, and pin CocoaPods to its COCOAPODS: version (`sudo gem install cocoapods -v X.Y.Z` and `pod _X.Y.Z_ install --project-directory=ios --deployment`)." });
       for (const match of prepareCode.matchAll(/\bcp\s+(\S*Podfile\.lock)\s+\S+/g)) if (!exists(path.join(directory, match[1].replace(/^(?:\.\/)+/, "")))) issues.push({ file: FILES.workflow, code: "podfile-lock-missing", message: `prepare copies ${match[1]} but that file does not exist in the tree. Produce it locally (prebuild, then pod install), copy it to that path and commit it.` });
+    }
+    if (prepareCode) {
       // prepare runs with no credentials: it cannot receive a repository
       // secret, and a private key pasted into it is exposed to anyone who
       // can read the repository.
-      if (/\$\{\{\s*secrets\./.test(workflow.prepare)) issues.push({ file: FILES.workflow, code: "private-key-in-prepare", message: "prepare references the secrets context; a reusable workflow's inputs cannot carry repository secrets, and prepare must never handle a private key. Public SDK keys go through a GitHub Actions variable (vars.NAME); the session goes through secrets.session only." });
+      if (/\$\{\{\s*secrets\./.test(workflow.prepare)) issues.push({ file: FILES.workflow, code: "private-key-in-prepare", message: "prepare references the secrets context; a reusable workflow's inputs cannot carry repository secrets, and prepare must never handle a private key. Public SDK keys go through a GitHub Actions variable (vars.NAME); use secrets.session for static payloads or mint a disposable session in prepare." });
       for (const match of prepareCode.matchAll(/\bexport\s+([A-Z][A-Z0-9_]*)=("?)([^\s"]+)\2/g)) {
         const [, name, , value] = match;
         if (/REPLACE_WITH|\$\{\{\s*vars\.|^\$/.test(value)) continue;
@@ -1196,11 +1262,22 @@ export async function check(directory, values) {
       if (declared && declared !== [...manifest.allowedHosts].sort().join(",")) issues.push({ file: FILES.workflow, message: `allowed-hosts (${declared}) must equal the manifest's allowedHosts (${manifest.allowedHosts.join(",")}).` });
     }
     const mechanism = manifest?.auth?.mechanism ?? "signed_out";
-    if (mechanism === "session_import" && !workflow.sessionSecret) issues.push({ file: FILES.workflow, message: `The manifest declares session_import but the job passes no session secret. Add:\n    secrets:\n      session: \${{ secrets.${manifest.auth.secret ?? "GREENROOM_SESSION"} }}` });
-    if (mechanism === "session_import" && workflow.sessionSecret && manifest?.auth?.secret && !workflow.sessionSecret.includes(`secrets.${manifest.auth.secret}`)) issues.push({ file: FILES.workflow, message: `secrets.session reads ${workflow.sessionSecret} but the manifest names the secret ${manifest.auth.secret}.` });
+    const prepared = manifest?.auth?.source === "prepare";
+    if (workflow.platform === "web" && workflow.targetUrl) {
+      try {
+        const target = previewAddress(workflow.targetUrl);
+        if (!manifest?.allowedHosts?.includes(target.hostname)) throw new Error();
+      } catch { issues.push({ file: FILES.workflow, message: "target-url needs an isolated preview host in allowedHosts." }); }
+    }
+    if (prepared && prepareCode.includes("node scripts/greenroom-session.mjs") && !files.some(file => /(^|\/)scripts\/greenroom-session\.mjs$/.test(file))) {
+      issues.push({ file: FILES.workflow, message: "Supply scripts/greenroom-session.mjs or replace the example issuer command in prepare." });
+    }
+    if (prepared && (workflow.sessionSecret || !/\bGREENROOM_SESSION_FILE\b/.test(prepareCode))) issues.push({ file: FILES.workflow, message: "For prepare, omit secrets.session and write the payload to GREENROOM_SESSION_FILE." });
+    if (mechanism === "session_import" && !prepared && !workflow.sessionSecret) issues.push({ file: FILES.workflow, message: `The manifest declares session_import but the job passes no session secret. Add:\n    secrets:\n      session: \${{ secrets.${manifest.auth.secret ?? "GREENROOM_SESSION"} }}` });
+    if (mechanism === "session_import" && workflow.sessionSecret && manifest?.auth?.secret && workflow.sessionSecret.replace(/\s/g, "") !== "${{secrets." + manifest.auth.secret + "}}") issues.push({ file: FILES.workflow, message: "secrets.session must reference the exact secret named in the manifest." });
     if (mechanism === "signed_out" && workflow.sessionSecret) issues.push({ file: FILES.workflow, message: "The job passes a session secret but the manifest is signed_out; declare auth.mechanism session_import or drop secrets.session." });
-    if (mechanism === "session_import" && workflow.platform !== "ios") issues.push({ file: FILES.environment, message: "session import is supported for iOS runs only." });
-    if (mechanism === "session_import" && /CODE_SIGNING_ALLOWED\s*=\s*NO/.test(prepareCode)) issues.push({ file: FILES.workflow, message: "CODE_SIGNING_ALLOWED=NO produces an unsigned simulator build, which cannot use the Keychain; a session import needs an ad-hoc signed build." });
+    if (mechanism === "session_import" && (workflow.platform === "web") !== (manifest.auth.target?.kind === "playwright-storage-state")) issues.push({ file: FILES.environment, message: "Session target must match the platform. Use playwright-storage-state on web and Keychain on iOS." });
+    if (mechanism === "session_import" && workflow.platform === "ios" && /CODE_SIGNING_ALLOWED\s*=\s*NO/.test(prepareCode)) issues.push({ file: FILES.workflow, message: "CODE_SIGNING_ALLOWED=NO produces an unsigned simulator build, which cannot use the Keychain; a session import needs an ad-hoc signed build." });
     const claims = authenticatedStartClaims(contract);
     if (claims.length && mechanism !== "session_import") issues.push({ file: FILES.environment, message: `state contract claims an authenticated start for ${claims.slice(0, 5).join(", ")} but the environment manifest declares no session import mechanism (auth.mechanism).` });
     if (mechanism === "session_import" && !claims.length) issues.push({ file: FILES.contract, message: "The manifest imports a session but no state declares identity.authenticated: true; mark the signed-in screens." });
@@ -1211,7 +1288,7 @@ export async function check(directory, values) {
     issues.push({ file: FILES.contract, code: "owner-placeholder", message: `Rewrite the drafted goals as observable outcomes; ${states.length} state(s) still carry the drafted "REPLACE with" goal: ${states.slice(0, 20).join(", ")}.` });
   }
   const importPaths = findImportPaths(directory, ".", files).filter((finding) => !finding.file.startsWith(".greenroom/"));
-  if ((manifest?.auth?.mechanism ?? "signed_out") === "session_import") for (const finding of importPaths) issues.push({ file: finding.file, code: finding.code, message: `possible in-app session import path (${finding.code}, line ${finding.line}): ${finding.why}. Remove it; Greenroom writes the Keychain from outside the app. ${finding.excerpt}` });
+  if ((manifest?.auth?.mechanism ?? "signed_out") === "session_import") for (const finding of importPaths) issues.push({ file: finding.file, code: finding.code, message: `possible in-app session import path (${finding.code}, line ${finding.line}): ${finding.why}. Remove it; Greenroom imports sessions outside the app. ${finding.excerpt}` });
   // ready=false with only owner placeholders left is the expected end of a
   // non-interactive run: the values are the owner's decisions, not the agent's.
   const readyExceptPlaceholders = issues.length > 0 && issues.every((issue) => issue.code === "owner-placeholder");
@@ -1258,16 +1335,18 @@ export function ownerChecklist({ platform, auth, manifest, slug, contract = null
       ? `Put the disposable account in the state ${entry} needs before issuing its session: ${accountState}. (Recorded in the manifest notes.)`
       : `Decide what server-side state the disposable account must have for a fresh launch with the imported session to land on ${entry} rather than onboarding or sign-in (completed onboarding, a built plan, a role, an entitlement); write it into the manifest notes (the draft left ${ACCOUNT_STATE_PLACEHOLDER} there; \`--account-state\` fills it) and put the account in that state before issuing its session.`);
     items.push(`Create that account on ${hostText}; synthetic data only, minimal role, never a production or personal account.`);
-    items.push(`Issue a session for it with the backend's normal session issuer (the same function or endpoint sign-in calls) and store the JSON object {${auth.target.accounts.map((account) => `"${account}": "…"`).join(", ")}} as the repository secret ${auth.secret}. Never paste the value into a file, a PR, a chat or a workflow input.`);
+    if (auth.source === "prepare") items.push("Provide scripts/greenroom-session.mjs to mint a fresh session against the isolated backend. Emit only JSON to stdout for GREENROOM_SESSION_FILE. Never provide a production credential or private key.");
+    else if (platform === "web") items.push(`Run greenroom auth capture ${auth.target.origins[0]} --allowed-hosts ${manifest.allowedHosts.join(",")}${manifest.productionHosts?.length ? " --production-hosts " + manifest.productionHosts.join(",") : ""} and save the private file as repository secret ${auth.secret}. Never commit it. Run greenroom doctor --session-file .greenroom-session.json before deleting it.`);
+    else items.push(`Issue a session for it with the backend's normal session issuer (the same function or endpoint sign-in calls) and store the JSON object {${auth.target.accounts.map((account) => `"${account}": "…"`).join(", ")}} as the repository secret ${auth.secret}. Never paste the value into a file, a PR, a chat or a workflow input.`);
     items.push("Keep the session long enough for a 45-minute job (a refresh token, not a short-lived access token); rotate on a schedule and immediately if it was ever printed.");
-    items.push("If the backend rotates refresh tokens (single use, family revocation), the stored secret works for exactly one pass: either reissue it before every pass, or let the isolated backend (not the app) allow reuse for this one synthetic account; per-pass issuance from prepare is available from the runner release after 0.3.16.");
+    if (auth.source !== "prepare") items.push("If the backend rotates refresh tokens, use --auth-source prepare to issue a disposable session for each pass.");
   }
   for (const key of sdkKeys) items.push(`Set the repository variable ${sdkVariableName(key, sdkKeys)} (Settings > Secrets and variables > Actions > Variables, not Secrets) to a ${sdkFamily(key)} TEST project's PUBLIC key; prepare exports it as ${key} and stops early if it is unset. A private key never goes in prepare; the alternative is guarding the SDK in a test build so the app starts without it.`);
   items.push("Install the Greenroom GitHub App on this repository (read-only): https://github.com/apps/greenroom-virtual-user/installations/new");
   items.push(`Connect the repository in Greenroom and name the app "${slug}" (the app-id in the workflow).`);
   items.push("Review the diff, then merge the three setup files into the base branch FIRST: policy is read from the base revision, so a pull request cannot start a pass until they are there.");
   items.push("Open a separate test pull request that changes a mapped screen; the Check on that PR links the report. The first pass finds the hosts you forgot: an off-allowlist request ends the walk with the host named, and the fix is completing allowedHosts, not widening policy.");
-  items.push("Cost: every workspace gets 20 free screen checks; after that a plan is required (pay-as-you-go $49/month plus $1.50 per screen check, Team $349/month with 400 included, Scale $999/month with 1,500 included; https://docs.getgreenroom.io/docs/pricing). Only judged screens are charged, and a pass is bounded at 20 screen checks and 10 minutes by default.");
+  items.push("Cost: every workspace gets 100 free screen checks; after that a plan is required (Starter $49/month with 100 included then $0.60 per check, Team $349/month with 1,000 included then $0.50, Scale $999/month with 3,500 included then $0.40; https://docs.getgreenroom.io/docs/pricing). Only judged screens are charged, and a pass is bounded at 20 screen checks and 10 minutes by default.");
   if (platform === "ios") items.push("Hosted macOS preparation (simulator boot, runner build) is measured at several minutes; keep the job's 45-minute limit and cache Pods/DerivedData in a separate build job if the build itself is slow.");
   return items;
 }
@@ -1304,7 +1383,7 @@ async function main() {
   const { values, positional } = parseArgs(process.argv.slice(2));
   const command = positional[0];
   if (!command || values.help) {
-    console.log("Usage: greenroom-onboard.mjs detect [DIR] [--exclude route,route*] [--json] | pin [--platform web|ios] | draft [DIR] --out DIR --app SLUG [--pin SHA] [--auth signed_out|session_import] [--secret NAME] [--accounts a,b] [--service S] [--target-kind expo-secure-store|keychain] [--account-state \"...\"] [--allowed-hosts h1,h2] [--production-hosts h1,h2] [--backend-host HOST] [--sdk-keys ENV_NAME,ENV_NAME] [--bundle-id ID] [--app-name NAME] [--scheme S] [--device NAME] [--exclude route,route*] [--authenticated route,route*] [--entry route] [--platform web|ios] [--framework F] [--root DIR] [--sandbox-purchases true] [--offline] [--overwrite] | pin-cocoapods DIR [--lockfile PATH] | check DIR [--pin SHA] [--offline] [--json]");
+    console.log("Usage: greenroom-onboard.mjs detect [DIR] [--exclude route,route*] [--json] | pin [--platform web|ios] | draft [DIR] --out DIR --app SLUG [--pin SHA] [--preview-url URL] [--auth signed_out|session_import] [--auth-source secret|prepare] [--secret NAME] [--accounts a,b] [--service S] [--target-kind expo-secure-store|keychain] [--account-state \"...\"] [--allowed-hosts h1,h2] [--production-hosts h1,h2] [--backend-host HOST] [--sdk-keys ENV_NAME,ENV_NAME] [--bundle-id ID] [--app-name NAME] [--scheme S] [--device NAME] [--exclude route,route*] [--authenticated route,route*] [--entry route] [--platform web|ios] [--framework F] [--root DIR] [--sandbox-purchases true] [--offline] [--overwrite] | pin-cocoapods DIR [--lockfile PATH] | check DIR [--pin SHA] [--offline] [--json]");
     return;
   }
   if (command === "detect") {
