@@ -673,7 +673,7 @@ function sourceGraph(root, prefix, files, router, auth, { exclude = [] } = {}) {
 // builds it (same lines, same comments) so a plain draft is byte-identical to
 // the product's own download; the Expo, bare React Native and Xcode prepare
 // recipes and the `secrets:` block are this script's additions.
-function workflowInputs({ platform, framework, projectRoot, slug, bundleId, appName, device, allowedHosts, prepare, artifactPath, previewUrl, auth }) {
+function workflowInputs({ platform, framework, projectRoot, slug, bundleId, appName, device, prepare, artifactPath, previewUrl, auth }) {
   const root = projectRoot ?? ".";
   const cd = root === "." ? [] : [`  cd ${root}`];
   const prefix = root === "." ? "" : `${root}/`;
@@ -697,7 +697,7 @@ function workflowInputs({ platform, framework, projectRoot, slug, bundleId, appN
   }
   return ["platform: ios", "runs-on: macos-26", `app-id: ${appId}`, `app: ${bundleId ?? "REPLACE_WITH_TEST_BUNDLE_ID"}`, `device: ${device ?? "Greenroom QA"}`,
     "# Required: supply a simulator build script for your Xcode or Expo project.", "prepare: |", ...cd, ...(prepare ?? ["  ./scripts/build-simulator.sh"]), ...mint,
-    `artifact-path: ${prefix}${artifactPath ?? `build/${appName ?? "REPLACE_WITH_APP_NAME"}.app`}`, `allowed-hosts: ${allowedHosts?.length ? allowedHosts.join(",") : "REPLACE_WITH_TEST_BACKEND_HOST"}`];
+    `artifact-path: ${prefix}${artifactPath ?? `build/${appName ?? "REPLACE_WITH_APP_NAME"}.app`}`];
 }
 
 const indent = (lines, spaces) => lines.map((line) => " ".repeat(spaces) + line).join("\n");
@@ -705,26 +705,14 @@ const indent = (lines, spaces) => lines.map((line) => " ".repeat(spaces) + line)
 export function workflowYaml(options) {
   const secrets = options.auth?.mechanism === "session_import" && options.auth.source !== "prepare" ? `\n    # The disposable session for a signed-in start (auth.mechanism session_import).\n    # The value lives only in the repository secret; the manifest names it.\n    secrets:\n      session: \${{ secrets.${options.auth.secret} }}` : "";
   return `name: Greenroom
-on:
-  pull_request:
-    types: [opened, synchronize, reopened]
-
-permissions:
-  contents: read
+on: pull_request
 
 jobs:
   greenroom:
-    permissions:
-      contents: read
-      id-token: write
-    # Greenroom's reusable workflow, pinned to a reviewed commit. The job is
-    # defined there, so a pull request cannot change what it does.
+    permissions: { contents: read, id-token: write }
     uses: ${options.uses}
     with:
-${indent(workflowInputs(options), 6)}
-      # Source upload is off by default. Enable only after repository and
-      # Greenroom workspace policy have both been reviewed.
-      source-upload-allowed: "false"${secrets}`;
+${indent(workflowInputs(options), 6)}${secrets}`;
 }
 
 // The simulator build for the prepare block: Expo (prebuild when ios/ is not
@@ -987,7 +975,7 @@ export async function buildDraft(root, values) {
     prepare = report.build.hasBuildSimulatorScript ? null : iosPrepare({ ...report, framework }, { appName, scheme, projectRoot, sdkKeys });
     artifactPath = `build/${appName}.app`;
   } else artifactPath = framework === "next" ? ".next" : report.build.outputDir ?? "dist";
-  const workflow = workflowYaml({ uses: pin.uses, platform, framework: platform === "web" ? (framework === "next" ? "next" : "vite") : "custom", projectRoot, slug, bundleId, appName, device, allowedHosts: platform === "ios" ? manifest.allowedHosts : null, prepare, artifactPath, auth, previewUrl: values["preview-url"] ? preview.href : null });
+  const workflow = workflowYaml({ uses: pin.uses, platform, framework: platform === "web" ? (framework === "next" ? "next" : "vite") : "custom", projectRoot, slug, bundleId, appName, device, prepare, artifactPath, auth, previewUrl: values["preview-url"] ? preview.href : null });
 
   return { workflow, pin, platform, framework, slug, auth, manifest, contract, omitted, noInbound, backendHost, sdkKeys, accountState, report };
 }
@@ -1220,8 +1208,8 @@ export async function check(directory, values) {
       const ids = new Set(contract.states.map((state) => state.id));
       if (contract.entryState && !ids.has(contract.entryState)) issues.push({ file: FILES.contract, message: "Entry state is not declared." });
       for (const state of contract.states) {
-        if (!state.goal || !state.sources?.length) issues.push({ file: FILES.contract, message: `${state.id} needs an observable goal and source mappings for reliable scoping.` });
-        else if (!state.sources.some((pattern) => files.some((file) => matchesGlob(file, pattern)))) issues.push({ file: FILES.contract, message: `${state.id}: none of the declared source patterns matches a file. Replace the example mappings.` });
+        if (!state.goal?.trim()) issues.push({ file: FILES.contract, message: `${state.id} needs an observable goal.` });
+        if (state.sources?.length && !state.sources.some((pattern) => files.some((file) => matchesGlob(file, pattern)))) issues.push({ file: FILES.contract, message: `${state.id}: none of the declared source patterns matches a file. Replace the example mappings.` });
       }
       for (const edge of contract.transitions ?? []) if (!ids.has(edge.from) || !ids.has(edge.to)) issues.push({ file: FILES.contract, message: `Transition ${edge.id} references an unknown state.` });
     }

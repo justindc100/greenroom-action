@@ -4,10 +4,10 @@ author: Greenroom
 inputs:
   greenroom-api-url: { description: Greenroom control-plane URL, required: true }
   artifact: { description: Path to an attested build artifact, required: false }
-  artifact-digest: { description: Precomputed SHA-256 artifact digest, required: false }
+  artifact-digest: { description: "Precomputed SHA-256 artifact digest; takes precedence over artifact. For an already-deployed web preview with no local build (Preview-URL mode), pass the SHA-256 of 'preview-url:<target-url>@<head-sha>', as the reusable workflow does", required: false }
   platform: { description: web or ios, required: true, default: ios }
   app: { description: iOS app bundle ID or URL passed to agent-device, required: false }
-  target-url: { description: Web preview URL, required: false }
+  target-url: { description: "Web preview URL, served in the job or already deployed; its hostname must be listed exactly in the environment manifest allowedHosts", required: false }
   environment-manifest: { description: Path to the reviewed isolated-environment attestation, required: true }
   state-contract: { description: Path to the reviewed route-state contract from the trusted base revision, required: false }
   device: { description: Exact iOS Simulator name or UDID, required: false }
@@ -21,8 +21,11 @@ inputs:
   head-ref: { description: Head branch name, shown beside the PR number in the Greenroom dashboard (300 characters max), required: false }
   allowed-hosts: { description: Comma-separated network allowlist, required: false }
   goal: { description: Bounded validation goal, required: false }
-  source-upload-allowed: { description: Explicitly include bounded patches and a source index; server policy must also allow it, required: false, default: "false" }
-  fail-on-infra-error: { description: Opt in to failing CI for Greenroom infrastructure errors, required: false, default: "false" }
+  web-concurrency: { description: Parallel isolated Playwright contexts for web passes (1-6, default 3; iOS always runs serially), required: false, default: "3" }
+  web-compact-refs: { description: Stamp compact @e<n> interactive refs onto web snapshots for O(1) resolution and decision-model stepping, required: false, default: "true" }
+  ios-adapter: { description: "iOS Simulator driver: auto (prefers in-process ios-shim with agent-device alert fallback), shim, or agent-device. This input's default means the GREENROOM_IOS_ADAPTER environment variable does not override it; set the input", required: false, default: "auto" }
+  source-upload-allowed: { description: "Optional. Include patches, symbol excerpts and configured router files in this run. Off by default.", required: false, default: "false" }
+  fail-on-infra-error: { description: "Opt in to failing the job when Greenroom cannot complete a run it started (an aborted walk, a workflow failure); the Check still posts either way. A rejection before a run exists (the environment manifest, the state contract, the session import, the workflow inputs, the exchange) is the repository's own setup and always fails the job, whatever this input says", required: false, default: "false" }
   release-canary: { description: Internal release gate; wait for verified fresh evidence and GitHub Check delivery, required: false, default: "false" }
 outputs:
   run-id: { description: Greenroom run ID }
